@@ -1,0 +1,258 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (uid)
+    // Fields:
+    //   - uid: string (required)
+    //   - displayName: string (required)
+    //   - email: string (required)
+    //   - photoURL: string (optional)
+    //   - lastSeen: timestamp (optional)
+    //
+    // Collection: conversations
+    // Document ID: conversationId
+    // Fields:
+    //   - participants: list of strings (required)
+    //   - lastMessage: map (optional)
+    //   - updatedAt: timestamp (required)
+    //
+    // Collection: conversations/{conversationId}/messages
+    // Document ID: messageId
+    // Fields:
+    //   - conversationId: string (required)
+    //   - senderId: string (required)
+    //   - text: string (required)
+    //   - createdAt: timestamp (required)
+    //   - readBy: list of strings (optional)
+    //
+    // Collection: friendRequests
+    // Document ID: requestId
+    // Fields:
+    //   - fromId: string (required)
+    //   - toId: string (required)
+    //   - status: string (required)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: groups
+    // Document ID: groupId
+    // Fields:
+    //   - name: string (required)
+    //   - handle: string (required)
+    //   - createdBy: string (required)
+    //   - members: list of strings (required)
+    //   - admins: list of strings (required)
+    //   - isPublic: bool (required)
+    //   - createdAt: timestamp (required)
+    //   - updatedAt: timestamp (required)
+    //
+    // Collection: publicVideos
+    // Document ID: videoId
+    // Fields:
+    //   - userId: string (required)
+    //   - userName: string (required)
+    //   - videoUrl: string (required)
+    //   - createdAt: timestamp (required)
+    //   - likes: list of strings (required)
+    //
+    // Collection: userSecrets
+    // Document ID: userId (uid)
+    // Fields:
+    //   - pin: string (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isParticipant(participants) {
+      return isAuthenticated() && participants.hasAny([request.auth.uid]);
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "sakibsis568@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email']) &&
+             data.uid is string && data.uid.size() > 0 &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 100 &&
+             data.email is string && (data.email == "" || data.email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$")) &&
+             (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() > 0)) &&
+             (!('referralCount' in data) || (data.referralCount is int && data.referralCount >= 0)) &&
+             (!('username' in data) || (data.username is string && data.username.size() >= 3 && data.username.size() <= 30 && data.username.matches("^[a-zA-Z0-9_]+$"))) &&
+             (!('referredBy' in data) || (data.referredBy is string)) &&
+             (!('lastSeen' in data) || (data.lastSeen is timestamp)) &&
+             (!('isOnline' in data) || (data.isOnline is bool)) &&
+             (!('fcmTokens' in data) || (data.fcmTokens is list));
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['participants', 'updatedAt']) &&
+             data.participants is list && data.participants.size() >= 2 && data.participants.size() <= 10 &&
+             data.updatedAt is timestamp &&
+             (!('typing' in data) || (data.typing is map));
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['conversationId', 'senderId', 'text', 'createdAt']) &&
+             data.conversationId is string &&
+             data.senderId == request.auth.uid &&
+             data.text is string && data.text.size() < 5000 &&
+             data.createdAt is timestamp &&
+             (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() < 2000)) &&
+             (!('mediaType' in data) || (data.mediaType in ['image', 'video'])) &&
+             (!('isEdited' in data) || (data.isEdited is bool)) &&
+             (!('isDeleted' in data) || (data.isDeleted is bool)) &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp));
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll(['fromId', 'toId', 'status', 'createdAt']) &&
+             data.fromId == request.auth.uid &&
+             data.status in ['pending', 'accepted', 'declined'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidGroup(data) {
+      return data.keys().hasAll(['name', 'handle', 'createdBy', 'members', 'admins', 'isPublic', 'createdAt', 'updatedAt']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.handle is string && data.handle.size() >= 3 && data.handle.size() <= 30 && data.handle.matches("^[a-zA-Z0-9_]+$") &&
+             data.createdBy == request.auth.uid &&
+             data.members is list && data.members.size() > 0 &&
+             data.admins is list && data.admins.size() > 0 &&
+             data.isPublic is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             (!('typing' in data) || (data.typing is map));
+    }
+
+    function isValidGroupMessage(data, groupId) {
+      return data.keys().hasAll(['groupId', 'senderId', 'senderName', 'text', 'createdAt']) &&
+             data.groupId == groupId &&
+             data.senderId == request.auth.uid &&
+             data.senderName is string &&
+             data.text is string && data.text.size() < 5000 &&
+             data.createdAt is timestamp &&
+             (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() < 2000)) &&
+             (!('mediaType' in data) || (data.mediaType in ['image', 'video'])) &&
+             (!('isEdited' in data) || (data.isEdited is bool)) &&
+             (!('isDeleted' in data) || (data.isDeleted is bool)) &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp));
+    }
+
+    function isValidPublicVideo(data) {
+      return data.keys().hasAll(['userId', 'userName', 'videoUrl', 'createdAt', 'likes']) &&
+             data.userId == request.auth.uid &&
+             data.userName is string &&
+             data.videoUrl is string && data.videoUrl.size() < 2000 &&
+             data.createdAt is timestamp &&
+             data.likes is list &&
+             (!('caption' in data) || (data.caption is string && data.caption.size() < 1000)) &&
+             (!('userPhoto' in data) || (data.userPhoto is string));
+    }
+
+    function isValidAIMessage(data) {
+      return data.keys().hasAll(['role', 'text', 'timestamp']) &&
+             data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() < 10000 &&
+             data.timestamp is int;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && 
+                    request.resource.data.keys().hasAll(['username', 'referralCode', 'referralCount']);
+      allow update: if (isOwner(userId) && isValidUser(request.resource.data)) ||
+                    (isAuthenticated() && 
+                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['referralCount']) &&
+                     request.resource.data.referralCount == resource.data.referralCount + 1) ||
+                    (isAuthenticated() && 
+                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lastSeen', 'fcmTokens']));
+    }
+
+    match /friendRequests/{requestId} {
+      allow read: if isAuthenticated() && (request.auth.uid == resource.data.fromId || request.auth.uid == resource.data.toId);
+      allow create: if isAuthenticated() && isValidFriendRequest(request.resource.data);
+      allow update: if isAuthenticated() && (request.auth.uid == resource.data.toId || request.auth.uid == resource.data.fromId);
+      allow delete: if isAuthenticated() && (request.auth.uid == resource.data.fromId || request.auth.uid == resource.data.toId);
+    }
+
+    match /conversations/{conversationId} {
+      allow read: if isParticipant(resource.data.participants);
+      allow create: if isAuthenticated() && isValidConversation(request.resource.data) && isParticipant(request.resource.data.participants);
+      allow update: if isParticipant(resource.data.participants) && isValidConversation(request.resource.data);
+
+      match /messages/{messageId} {
+        allow read: if isParticipant(get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants);
+        allow create: if isParticipant(get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants) && isValidMessage(request.resource.data);
+        allow update: if isParticipant(get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants) && 
+                      (resource.data.senderId == request.auth.uid || 
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']));
+      }
+    }
+
+    match /groups/{groupId} {
+      allow read: if isAuthenticated() && (resource.data.isPublic || isParticipant(resource.data.members));
+      allow create: if isAuthenticated() && isValidGroup(request.resource.data);
+      allow update: if isAuthenticated() && (
+        // Admins can update everything except createdBy
+        (request.auth.uid in resource.data.admins && isValidGroup(request.resource.data) && request.resource.data.createdBy == resource.data.createdBy) ||
+        // Members can join/leave public groups
+        (resource.data.isPublic && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'updatedAt']))
+      );
+      allow delete: if isAuthenticated() && request.auth.uid in resource.data.admins;
+
+      match /messages/{messageId} {
+        allow read: if isAuthenticated() && isParticipant(get(/databases/$(database)/documents/groups/$(groupId)).data.members);
+        allow create: if isAuthenticated() && isParticipant(get(/databases/$(database)/documents/groups/$(groupId)).data.members) && isValidGroupMessage(request.resource.data, groupId);
+        allow update: if isAuthenticated() && isParticipant(get(/databases/$(database)/documents/groups/$(groupId)).data.members) && 
+                      resource.data.senderId == request.auth.uid;
+      }
+    }
+
+    match /publicVideos/{videoId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidPublicVideo(request.resource.data);
+      allow update: if isAuthenticated() && (
+        // Allow liking
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])) ||
+        // Allow owner to update caption
+        (resource.data.userId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['caption']))
+      );
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /userSecrets/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/aiMessages/{messageId} {
+      allow read, write: if isOwner(userId) && isValidAIMessage(request.resource.data);
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

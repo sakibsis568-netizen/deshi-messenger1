@@ -1,0 +1,148 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the application",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique identifier for the user" },
+        "displayName": { "type": "string", "description": "The display name of the user" },
+        "username": { "type": "string", "description": "The unique username of the user" },
+        "email": { "type": "string", "description": "The email of the user" },
+        "photoURL": { "type": "string", "description": "The profile picture URL of the user" },
+        "lastSeen": { "type": "string", "format": "date-time", "description": "The last time the user was active" },
+        "referralCode": { "type": "string", "description": "The unique referral code for the user" },
+        "referredBy": { "type": "string", "description": "The ID of the user who referred this user" },
+        "referralCount": { "type": "integer", "description": "The number of users referred by this user" },
+        "isOnline": { "type": "boolean", "description": "Whether the user is currently online" },
+        "fcmTokens": { "type": "array", "items": { "type": "string" }, "description": "List of FCM tokens for push notifications" }
+      },
+      "required": ["uid", "displayName", "email", "referralCode", "referralCount"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A chat conversation between users",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "items": { "type": "string" }, "description": "List of user IDs participating in the conversation" },
+        "lastMessage": { "type": "object", "description": "The last message sent in the conversation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "The last time the conversation was updated" },
+        "typing": { "type": "object", "description": "Map of user IDs to their typing status" }
+      },
+      "required": ["participants", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A single message in a conversation",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "description": "The ID of the conversation this message belongs to" },
+        "senderId": { "type": "string", "description": "The ID of the user who sent the message" },
+        "text": { "type": "string", "description": "The text content of the message" },
+        "mediaUrl": { "type": "string", "description": "The URL of the shared media" },
+        "mediaType": { "type": "string", "enum": ["image", "video"], "description": "The type of the shared media" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "The time the message was sent" },
+        "readBy": { "type": "array", "items": { "type": "string" }, "description": "List of user IDs who have read the message" },
+        "isEdited": { "type": "boolean", "description": "Whether the message has been edited" },
+        "isDeleted": { "type": "boolean", "description": "Whether the message has been deleted" }
+      },
+      "required": ["conversationId", "senderId", "text", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "A request to start a conversation",
+      "type": "object",
+      "properties": {
+        "fromId": { "type": "string", "description": "The ID of the user sending the request" },
+        "toId": { "type": "string", "description": "The ID of the user receiving the request" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"], "description": "The current status of the request" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "The time the request was created" }
+      },
+      "required": ["fromId", "toId", "status", "createdAt"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "A community group for multiple users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique identifier for the group" },
+        "name": { "type": "string", "description": "The name of the group" },
+        "handle": { "type": "string", "description": "The unique handle (username) of the group" },
+        "description": { "type": "string", "description": "The description of the group" },
+        "createdBy": { "type": "string", "description": "The ID of the user who created the group" },
+        "members": { "type": "array", "items": { "type": "string" }, "description": "List of user IDs who are members of the group" },
+        "admins": { "type": "array", "items": { "type": "string" }, "description": "List of user IDs who are admins of the group" },
+        "isPublic": { "type": "boolean", "description": "Whether the group is public and can be joined by anyone" },
+        "photoURL": { "type": "string", "description": "The group's profile picture URL" },
+        "lastMessage": { "type": "object", "description": "The last message sent in the group" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "The time the group was created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "The last time the group was updated" },
+        "typing": { "type": "object", "description": "Map of user IDs to their typing status" }
+      },
+      "required": ["name", "handle", "createdBy", "members", "admins", "isPublic", "createdAt", "updatedAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "A message sent within a group",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "description": "The ID of the group this message belongs to" },
+        "senderId": { "type": "string", "description": "The ID of the user who sent the message" },
+        "senderName": { "type": "string", "description": "The display name of the sender" },
+        "text": { "type": "string", "description": "The text content of the message" },
+        "mediaUrl": { "type": "string", "description": "The URL of the shared media" },
+        "mediaType": { "type": "string", "enum": ["image", "video"], "description": "The type of the shared media" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "The time the message was sent" },
+        "isEdited": { "type": "boolean", "description": "Whether the message has been edited" },
+        "isDeleted": { "type": "boolean", "description": "Whether the message has been deleted" }
+      },
+      "required": ["groupId", "senderId", "senderName", "text", "createdAt"]
+    },
+    "PublicVideo": {
+      "title": "PublicVideo",
+      "description": "A video shared publicly with all users",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "The ID of the user who uploaded the video" },
+        "userName": { "type": "string", "description": "The display name of the user" },
+        "userPhoto": { "type": "string", "description": "The profile picture URL of the user" },
+        "videoUrl": { "type": "string", "description": "The URL of the video file" },
+        "caption": { "type": "string", "description": "The caption for the video" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "The time the video was uploaded" },
+        "likes": { "type": "array", "items": { "type": "string" }, "description": "List of user IDs who liked the video" }
+      },
+      "required": ["userId", "userName", "videoUrl", "createdAt", "likes"]
+    },
+    "UserSecret": {
+      "title": "UserSecret",
+      "description": "Private secrets for a user",
+      "type": "object",
+      "properties": {
+        "pin": { "type": "string", "description": "The security PIN for the user" }
+      },
+      "required": ["pin"]
+    },
+    "AIMessage": {
+      "title": "AIMessage",
+      "description": "A message in the AI assistant chat",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "model"], "description": "The role of the message sender" },
+        "text": { "type": "string", "description": "The text content of the message" },
+        "timestamp": { "type": "integer", "description": "The timestamp of the message" }
+      },
+      "required": ["role", "text", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "Stores user profiles" },
+    "/conversations/{conversationId}": { "schema": "Conversation", "description": "Stores conversation metadata" },
+    "/conversations/{conversationId}/messages/{messageId}": { "schema": "Message", "description": "Stores messages within a conversation" },
+    "/friendRequests/{requestId}": { "schema": "FriendRequest", "description": "Stores friend/chat requests" },
+    "/groups/{groupId}": { "schema": "Group", "description": "Stores group metadata" },
+    "/groups/{groupId}/messages/{messageId}": { "schema": "GroupMessage", "description": "Stores messages within a group" },
+    "/publicVideos/{videoId}": { "schema": "PublicVideo", "description": "Stores public videos" },
+    "/userSecrets/{userId}": { "schema": "UserSecret", "description": "Stores private user secrets like PIN" },
+    "/users/{userId}/aiMessages/{messageId}": { "schema": "AIMessage", "description": "Stores AI chat history for a user" }
+  }
+}

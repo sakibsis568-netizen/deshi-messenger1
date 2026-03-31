@@ -1,0 +1,5 @@
+{
+  "name": "Deshi Messenger",
+  "description": "A real-time messaging application with user authentication, conversation history, and user search.",
+  "requestFramePermissions": ["camera", "microphone"]
+}
